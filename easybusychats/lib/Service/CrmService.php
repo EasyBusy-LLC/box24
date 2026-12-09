@@ -307,7 +307,11 @@ final class CrmService
         $entity = new \CCrmContact(false);
         $contactId = (int)$entity->Add($fields, true, ['CURRENT_USER' => $this->userId]);
         if ($contactId <= 0) {
-            throw new IntegrationException('Could not create contact.', 'CONTACT_CREATE_FAILED', true);
+            throw new IntegrationException(
+                self::withBitrixReason('Could not create contact.', $entity->LAST_ERROR ?? ''),
+                'CONTACT_CREATE_FAILED',
+                true
+            );
         }
 
         return $this->getContact($contactId);
@@ -385,10 +389,24 @@ final class CrmService
         $entity = new \CCrmDeal(false);
         $dealId = (int)$entity->Add($fields, true, ['CURRENT_USER' => $this->userId]);
         if ($dealId <= 0) {
-            throw new IntegrationException('Could not create deal.', 'DEAL_CREATE_FAILED', true);
+            throw new IntegrationException(
+                self::withBitrixReason('Could not create deal.', $entity->LAST_ERROR ?? ''),
+                'DEAL_CREATE_FAILED',
+                true
+            );
         }
 
         return $this->getDeal($dealId);
+    }
+
+    private static function withBitrixReason(string $message, mixed $lastError): string
+    {
+        $reason = trim(preg_replace('/\s+/u', ' ', strip_tags(str_ireplace(['<br>', '<br/>', '<br />'], ' ', (string)$lastError))));
+        if ($reason === '') {
+            return $message;
+        }
+
+        return rtrim($message, '.') . ': ' . mb_substr($reason, 0, 500);
     }
 
     public function assertDealMatchesContact(int $dealId, int $contactId): void
