@@ -190,14 +190,30 @@ final class Api extends Engine\Controller
         });
     }
 
-    public function createDealAction(array $chat = [], string $title = ''): ?array
+    public function getDealCreateFormAction(array $chat = []): ?array
     {
-        return $this->execute('createDeal', function () use ($chat, $title): array {
+        return $this->execute('getDealCreateForm', function () use ($chat): array {
             $this->assertDealEnabled();
             $normalized = ChatValidator::normalize($chat);
             $mapping = $this->requireContactMapping($normalized);
             $contactId = (int)$mapping['BITRIX_CONTACT_ID'];
-            $deal = $this->crm()->createDeal($contactId, $title);
+
+            return [
+                'form' => $this->crm()->getDealCreateForm($contactId),
+                'contactId' => $contactId,
+            ];
+        }, $chat);
+    }
+
+    /** `fields` is sent by dialogs that ask for the portal's required fields; older ones omit it. */
+    public function createDealAction(array $chat = [], string $title = '', ?array $fields = null): ?array
+    {
+        return $this->execute('createDeal', function () use ($chat, $title, $fields): array {
+            $this->assertDealEnabled();
+            $normalized = ChatValidator::normalize($chat);
+            $mapping = $this->requireContactMapping($normalized);
+            $contactId = (int)$mapping['BITRIX_CONTACT_ID'];
+            $deal = $this->crm()->createDeal($contactId, $title, $fields);
             $this->mappings()->linkDeal($this->siteId(), $normalized, (int)$deal['id'], $this->userId());
 
             return ['deal' => $deal, 'context' => $this->buildContext($normalized)];

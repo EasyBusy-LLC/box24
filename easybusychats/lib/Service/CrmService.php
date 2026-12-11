@@ -369,7 +369,20 @@ final class CrmService
         return $items;
     }
 
-    public function createDeal(int $contactId, string $title): array
+    /** The required fields the create-deal dialog must ask for, see DealFormService. */
+    public function getDealCreateForm(int $contactId): array
+    {
+        $this->permissions->assertCanReadContact($contactId);
+        $this->permissions->assertCanAddDeal();
+
+        return (new DealFormService($this->userId))->getForm($contactId);
+    }
+
+    /**
+     * @param array|null $values Values typed for the portal's required fields, keyed by field name.
+     *                           null (an older dialog) sends only the title, as before.
+     */
+    public function createDeal(int $contactId, string $title, ?array $values = null): array
     {
         $this->permissions->assertCanReadContact($contactId);
         $this->permissions->assertCanAddDeal();
@@ -379,13 +392,18 @@ final class CrmService
             $title = ($contact['name'] ?: 'Contact') . ' — EasyBusy';
         }
 
+        $form = new DealFormService($this->userId);
+        $start = $form->getStart();
+        $extra = $values === null ? [] : $form->toDealFields($form->getForm($contactId), $values);
         $fields = [
             'TITLE' => mb_substr($title, 0, 255),
             'CONTACT_ID' => $contactId,
             'CONTACT_IDS' => [$contactId],
             'ASSIGNED_BY_ID' => $this->userId,
             'OPENED' => 'Y',
-        ];
+            'CATEGORY_ID' => $start['categoryId'],
+            'STAGE_ID' => $start['stageId'],
+        ] + $extra;
         $entity = new \CCrmDeal(false);
         $dealId = (int)$entity->Add($fields, true, ['CURRENT_USER' => $this->userId]);
         if ($dealId <= 0) {

@@ -14,7 +14,7 @@
   const LINK_COMMANDS = new Set([
     'crm:create-contact', 'crm:link-contact', 'crm:unlink-contact',
     'crm:resolve-contact-by-phone', 'crm:select-contact-by-phone',
-    'crm:create-deal', 'crm:link-deal', 'crm:unlink-deal', 'crm:link-new-chat',
+    'crm:create-deal', 'crm:create-deal-in-bitrix', 'crm:link-deal', 'crm:unlink-deal', 'crm:link-new-chat',
   ]);
   const LINKS_CHANGED_EVENT = 'easybusychats:links-changed';
   // Questions the iframe may ask through ui:confirm; it names a key, the text stays here.
@@ -86,6 +86,7 @@
     'crm:resolve-contact-by-phone': 'resolveContactByPhone',
     'crm:select-contact-by-phone': 'selectContactByPhone',
     'crm:search-deals': 'searchDeals',
+    'crm:get-deal-form': 'getDealCreateForm',
     'crm:create-deal': 'createDeal',
     'crm:link-deal': 'linkDeal',
     'crm:unlink-deal': 'unlinkDeal',
@@ -246,6 +247,48 @@
       return { opened: true };
     }
 
+    // Opens Bitrix's own new-deal form for the chat's contact, for required fields the iframe's
+    // dialog cannot edit, and links the deal saved there to the chat. Resolves when the panel closes.
+    async function createDealInBitrix(payload) {
+      const chat = safeObject(payload.chat);
+      const context = await runBitrixAction('getDealCreateForm', { chat });
+      const contactId = positiveId(context.contactId);
+      const sidePanel = window.BX?.SidePanel?.Instance;
+      if (!contactId) throw { code: 'CONTACT_REQUIRED', message: 'Link the chat to a contact first.', retryable: false };
+      if (!sidePanel || !window.BX?.addCustomEvent) {
+        throw { code: 'BITRIX_UI_UNAVAILABLE', message: 'The Bitrix24 deal form is unavailable here.', retryable: false };
+      }
+      const query = new URLSearchParams({ contact_id: String(contactId) });
+      const categoryId = Number(safeObject(context.form).categoryId);
+      if (Number.isSafeInteger(categoryId) && categoryId >= 0) query.set('category_id', String(categoryId));
+      const title = String(payload.title || '').trim().slice(0, 255);
+      if (title) query.set('title', title);
+
+      const dealId = await new Promise((resolve) => {
+        let savedId = 0;
+        // Bitrix announces a saved CRM record to other windows through BX.localStorage (BX.Crm.EntityEvent).
+        const onStorage = (data) => {
+          const value = safeObject(data?.value);
+          if (data?.key === 'onCrmEntityCreate' && Number(value.entityTypeId) === 2) {
+            savedId = positiveId(value.entityId) || savedId;
+          }
+        };
+        window.BX.addCustomEvent('onLocalStorageSet', onStorage);
+        sidePanel.open(`/crm/deal/details/0/?${query.toString()}`, {
+          cacheable: false,
+          events: {
+            onCloseComplete: () => {
+              window.BX.removeCustomEvent('onLocalStorageSet', onStorage);
+              resolve(savedId);
+            },
+          },
+        });
+      });
+      if (!dealId) return { created: false };
+
+      return { created: true, dealId, ...(await runBitrixAction('linkDeal', { chat, dealId })) };
+    }
+
     function notifyNewChatLinked() {
       const texts = NEW_CHAT_LINKED[config.language] || NEW_CHAT_LINKED['ru-RU'];
       const text = positiveId(safeObject(config.conversation).dealId) ? texts.deal : texts.contact;
@@ -256,6 +299,8 @@
       if (OPEN_COMMANDS.has(type)) return handleOpen(type, payload);
       // Waits for the user, so the iframe sends it without a timeout.
       if (type === 'ui:confirm') return { confirmed: await confirmAction(String(payload.key || ''), config.language) };
+      // Also waits for the user, while the Bitrix24 deal form is open.
+      if (type === 'crm:create-deal-in-bitrix') return createDealInBitrix(payload);
       // The prefill is read for the card's own record, never for one named by the iframe.
       if (type === 'crm:get-new-chat-preset') return { preset: await newChatPreset(config.conversation) };
       if (type === 'crm:link-new-chat') {
