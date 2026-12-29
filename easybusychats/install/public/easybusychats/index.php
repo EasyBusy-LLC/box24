@@ -7,6 +7,7 @@ use Bitrix\Main\Page\Asset;
 use EasyBusyChats\Config;
 use EasyBusyChats\Service\BoxAuthService;
 use EasyBusyChats\Service\AccessPolicyService;
+use EasyBusyChats\Service\ChatValidator;
 
 global $APPLICATION, $USER;
 
@@ -82,12 +83,13 @@ $identifier = static function (mixed $value, int $limit = 191): string {
 
     return $value;
 };
+$externalContactId = trim((string)$request->getQuery('externalContactId'));
 $initialChat = array_filter([
     'easyBusyCompanyId' => $identifier($request->getQuery('easyBusyCompanyId')),
     'chatId' => $identifier($request->getQuery('chatId')),
     'accountId' => $identifier($request->getQuery('accountId')),
     'provider' => $identifier($request->getQuery('provider'), 64),
-    'externalContactId' => $identifier($request->getQuery('externalContactId')),
+    'externalContactId' => ChatValidator::isExternalId($externalContactId) ? $externalContactId : '',
 ], static fn(string $value): bool => $value !== '');
 
 $bootstrap = [
