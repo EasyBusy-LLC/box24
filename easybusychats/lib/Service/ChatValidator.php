@@ -13,9 +13,8 @@ final class ChatValidator
         $chatId = self::identifier($input['chatId'] ?? $input['selectedChatId'] ?? '', 'chatId');
         $accountId = self::optionalIdentifier($input['accountId'] ?? $input['selectedAccountId'] ?? '', 191);
         $provider = self::optionalIdentifier($input['provider'] ?? $input['selectedProvider'] ?? '', 64);
-        $externalContactId = self::optionalIdentifier(
-            $input['externalContactId'] ?? $input['easyBusyExternalContactId'] ?? '',
-            191
+        $externalContactId = self::optionalExternalId(
+            $input['externalContactId'] ?? $input['easyBusyExternalContactId'] ?? ''
         );
         $title = self::text($input['chatTitle'] ?? $input['title'] ?? $input['name'] ?? '', 255);
         $avatarUrl = self::safeUrl($input['avatarUrl'] ?? $input['avatar'] ?? '');
@@ -34,6 +33,15 @@ final class ChatValidator
             'phone' => self::text($input['phone'] ?? $input['phoneNumber'] ?? '', 64),
             'email' => self::email($input['email'] ?? $input['emailAddress'] ?? ''),
         ];
+    }
+
+    /**
+     * An id issued by a messenger, such as a Signal phone number with "+". Its format is not ours, so only
+     * control characters and URL delimiters are rejected: the value becomes a segment of the contact lookup URL.
+     */
+    public static function isExternalId(string $value): bool
+    {
+        return preg_match('~^[^\p{C}/\\\\?#%]{1,191}\z~u', $value) === 1;
     }
 
     public static function positiveId(mixed $value, string $field): int
@@ -77,6 +85,16 @@ final class ChatValidator
         }
 
         return $identifier;
+    }
+
+    private static function optionalExternalId(mixed $value): string
+    {
+        $externalId = trim((string)$value);
+        if ($externalId !== '' && !self::isExternalId($externalId)) {
+            throw new IntegrationException('Invalid chat metadata.', 'INVALID_CHAT_PAYLOAD');
+        }
+
+        return $externalId;
     }
 
     private static function text(mixed $value, int $limit): string

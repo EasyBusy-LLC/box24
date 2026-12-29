@@ -7,6 +7,9 @@
   const SOURCE_PLUGIN = 'easybusy-bitrix24-plugin';
   const VERSION = 1;
   const MAX_MESSAGE_AGE = 5 * 60 * 1000;
+  const IDENTIFIER = /^[A-Za-z0-9._:@\-]{1,191}$/;
+  // The messenger's own id, such as a Signal phone number with "+". Same rule as ChatValidator::isExternalId.
+  const EXTERNAL_ID = /^[^\p{C}/\\?#%]{1,191}$/u;
   // Set by "New chat" in a CRM card; the next iframe bootstrap carries the dialog prefill.
   let newChatRequested = false;
   const OPEN_COMMANDS = new Set(['crm:open-contact', 'crm:open-deal', 'ui:open-full-chat']);
@@ -240,7 +243,8 @@
         const chat = safeObject(payload.chat);
         ['easyBusyCompanyId', 'chatId', 'accountId', 'provider', 'externalContactId'].forEach((key) => {
           const value = String(chat[key] || '').trim();
-          if (/^[A-Za-z0-9._:@\-]{1,191}$/.test(value)) query.set(key, value);
+          const format = key === 'externalContactId' ? EXTERNAL_ID : IDENTIFIER;
+          if (format.test(value)) query.set(key, value);
         });
         openSlider(`/easybusychats/${query.toString() ? `?${query.toString()}` : ''}`);
       }

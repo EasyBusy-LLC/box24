@@ -144,10 +144,7 @@ final class PhoneLinkService
             return [$chat, null];
         }
         $externalContactId = trim((string)($contact['id'] ?? ''));
-        if ($externalContactId !== ''
-            && strlen($externalContactId) <= 191
-            && preg_match('/^[A-Za-z0-9._:@\-]+$/', $externalContactId)
-        ) {
+        if (ChatValidator::isExternalId($externalContactId)) {
             $chat['externalContactId'] = $externalContactId;
         }
 

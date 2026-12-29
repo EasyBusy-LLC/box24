@@ -77,7 +77,7 @@ final class EasyBusyApiClient
                 throw new IntegrationException('Chat identity is incomplete.', 'EASYBUSY_CONTACT_IDENTITY_MISSING');
             }
         }
-        if ($contactId === '' || strlen($contactId) > 19 || !ctype_digit($contactId)) {
+        if (!ChatValidator::isExternalId($contactId)) {
             throw new IntegrationException(
                 'EasyBusy contact ID is unavailable for this chat.',
                 'EASYBUSY_CONTACT_ID_MISSING'
